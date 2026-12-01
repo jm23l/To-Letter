@@ -6,6 +6,8 @@ namespace LetterRun2D
     {
         [Min(1)] public float mapWidth = 9;
         [Min(1)] public float mapHeight = 11.6f;
+        public Transform follow;
+        public Vector2 worldHalfSize=new Vector2(11,14);
         private Camera backgroundCamera;
         private void OnEnable() { Refresh(); }
         private void LateUpdate() { Refresh(); }
@@ -54,6 +56,12 @@ namespace LetterRun2D
             float aspect = safe.width / Mathf.Max(1, top - bottom);
             cam.orthographic = true;
             cam.orthographicSize = Mathf.Max(mapHeight * 0.5f, mapWidth * 0.5f / aspect);
+            if(Application.isPlaying && follow!=null)
+            {
+                float x=Mathf.Max(0,worldHalfSize.x-cam.orthographicSize*aspect);
+                float y=Mathf.Max(0,worldHalfSize.y-cam.orthographicSize);
+                transform.position=new Vector3(Mathf.Clamp(follow.position.x,-x,x),Mathf.Clamp(follow.position.y,-y,y),-10);
+            }
         }
     }
 }

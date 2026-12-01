@@ -1828,6 +1828,60 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 216870697}
   m_CullTransparentMesh: 1
+--- !u!114 &219000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107072480}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13f9feb610964c32a26c2cc33a23a5c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  networks:
+  - name: Network A
+    eCPM: 10
+    fillRate: 0.5
+  - name: Network B
+    eCPM: 9
+    fillRate: 0.6
+  - name: Network C
+    eCPM: 7
+    fillRate: 0.8
+  useBidding: 1
+  noFill: 0
+  askSeconds: 0.5
+  interstitialSeconds: 3
+  rewardedSeconds: 5
+--- !u!114 &219000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107072480}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91dd695563a1463d8de43d90b7cb35eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  practiceEveryThirdRestart: 0
+  adCooldown: 30
+--- !u!114 &219000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107072480}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0cd55edb30f041b597a0f79adc3ddad9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  dbUrl: 
 --- !u!1 &229658654
 GameObject:
   m_ObjectHideFlags: 0
@@ -24104,6 +24158,9 @@ GameObject:
   - component: {fileID: 2107072481}
   - component: {fileID: 2107072484}
   - component: {fileID: 2107072483}
+  - component: {fileID: 219000001}
+  - component: {fileID: 219000002}
+  - component: {fileID: 219000003}
   m_Layer: 0
   m_Name: LetterRun2D
   m_TagString: Untagged

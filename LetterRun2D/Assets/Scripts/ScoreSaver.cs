@@ -4,33 +4,52 @@ using System.Collections;
 
 public class ScoreSaver : MonoBehaviour
 {
-    public string dbUrl;                                   // Realtime Database 주소. 끝에 / 없이
-    public static ScoreSaver Instance;                     // 다른 스크립트에서 ScoreSaver.Instance 로 접근
-    bool busy;                                             // 저장 요청이 진행 중인가
-
+    public string dbUrl;
+    public static ScoreSaver Instance;
+    bool busy;
+    int pending = -1;
     void Awake() { Instance = this; }
-
+    void OnDestroy() { if (Instance == this) Instance = null; }
     public void Save(int score)
     {
-        if (AuthManager.Uid == "" || busy) return;          // 로그인 전이거나 저장 중이면 보내지 않음
-        busy = true; StartCoroutine(Put(score));
+        if (string.IsNullOrEmpty(AuthManager.Uid) || string.IsNullOrEmpty(dbUrl)) return;
+        // Do not drop an ad reward if the initial result is still being saved.
+        pending = Mathf.Max(pending, score);
+        if (!busy) StartCoroutine(Flush());
     }
-    IEnumerator Put(int score)
+    IEnumerator Flush()
     {
-        string url = dbUrl + "/scores/" + AuthManager.Uid + ".json?auth=" + AuthManager.IdToken;
-        UnityWebRequest get = UnityWebRequest.Get(url);
-        yield return get.SendWebRequest();                 // 서버에 있는 내 기록을 먼저 읽음. 없으면 null
-        string old = get.downloadHandler.text;
-        int best = old.StartsWith("{") ? JsonUtility.FromJson<ScoreData>(old).score : 0;
-        if (score <= best) { busy = false; yield break; }  // 서버 기록이 더 높으면 덮어쓰지 않음
-        string body = "{\"name\":\"" + AuthManager.Name + "\",\"score\":" + score + "}";
-        UnityWebRequest req = UnityWebRequest.Put(url, body);
-        req.SetRequestHeader("Content-Type", "application/json");
-        yield return req.SendWebRequest();
-        Debug.Log(req.result == UnityWebRequest.Result.Success ? "saved" : "save failed " + req.error + " | " + req.downloadHandler.text);
+        busy = true;
+        while (pending >= 0)
+        {
+            int score = pending; pending = -1;
+            string url = dbUrl.TrimEnd('/') + "/scores/" + AuthManager.Uid + ".json?auth=" + AuthManager.IdToken;
+            int best = 0;
+            using (UnityWebRequest get = UnityWebRequest.Get(url))
+            {
+                yield return get.SendWebRequest();
+                if (get.result != UnityWebRequest.Result.Success)
+                { Debug.LogWarning("score read failed " + get.error); continue; }
+                string old = get.downloadHandler.text.Trim();
+                if (old.StartsWith("{"))
+                {
+                    ScoreData data = null;
+                    try { data = JsonUtility.FromJson<ScoreData>(old); }
+                    catch (System.Exception) { Debug.LogWarning("score data format invalid"); }
+                    if (data == null) continue;
+                    best = data.score;
+                }
+            }
+            if (score <= best) { Debug.Log("기존 최고 점수 유지: " + best); continue; }
+            string body = JsonUtility.ToJson(new ScoreData { name = AuthManager.Name, score = score });
+            using (UnityWebRequest req = UnityWebRequest.Put(url, body))
+            {
+                req.SetRequestHeader("Content-Type", "application/json");
+                yield return req.SendWebRequest();
+                Debug.Log(req.result == UnityWebRequest.Result.Success ? "saved score = " + score : "save failed " + req.error);
+            }
+        }
         busy = false;
     }
-
     [System.Serializable] public class ScoreData { public string name; public int score; }
-
 }

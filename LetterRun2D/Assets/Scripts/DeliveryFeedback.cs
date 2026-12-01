@@ -72,7 +72,7 @@ namespace LetterRun2D
             SlowFlashRemaining=.8f;
             Popup("시간 감속 소진",game.player.transform.position+Vector3.up*.55f,new Color32(255,190,115,255));
         }
-        private void Popup(string message,Vector3 world,Color color,float delay=0)
+        public void Popup(string message,Vector3 world,Color color,float delay=0)
         {
             var rect=CreateRect("Feedback popup",root,Vector2.zero,Vector2.zero,new Vector2(230,42));
             var label=CreateText("Text",rect,22,color);label.text=message;

@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace LetterRun2D
 {
-    public enum RoundState { Menu, Playing, Paused, Result }
+    public enum RoundState { Menu, Playing, Paused, Result, Upgrade }
 
     public class DeliveryGame : MonoBehaviour
     {
@@ -33,6 +33,8 @@ namespace LetterRun2D
         public MobileStick stick;
         public TimeHoldButton holdButton;
 
+        public CampaignRun Campaign { get; private set; }
+        public LetterRunAds Ads { get; private set; }
         public RoundState State { get; private set; } = RoundState.Menu;
         public float RemainingTime { get; private set; }
         public float Energy { get; private set; }
@@ -48,7 +50,7 @@ namespace LetterRun2D
         public bool CanCollect => !IsTraining || Tutorial.CanCollect;
         private float finishDelay;
         public float ObstacleFactor => IsTraining ? 0 : (IsSlowing ? slowFactor : 1);
-        public bool IsPlaying => State == RoundState.Playing && finishDelay <= 0;
+        public bool IsPlaying => State == RoundState.Playing && finishDelay <= 0 && (DummyAds.Instance == null || !DummyAds.Instance.IsShowing);
         private bool exhausted;
         private float nextHitTime, hintUntil;
         private string hint = "";
@@ -81,15 +83,23 @@ namespace LetterRun2D
             if (hintLabel != null) hintLabel.enabled = showGameplayHints;
             collectButton.onClick.AddListener(player.Collect);
             startButton.onClick.AddListener(() => { BeginRound(); Audio?.Play(AudioCue.Button); });
-            retryButton.onClick.AddListener(() => { BeginRound(); Audio?.Play(AudioCue.Button); });
-            menuButton.onClick.AddListener(() => { ShowMenu(); Audio?.Play(AudioCue.Button); });
+            retryButton.onClick.AddListener(() => Ads.Restart());
+            menuButton.onClick.AddListener(() => { if(Campaign != null) UnityEngine.SceneManagement.SceneManager.LoadScene("Menu"); else ShowMenu(); Audio?.Play(AudioCue.Button); });
             pauseButton.onClick.AddListener(Pause);
             resumeButton.onClick.AddListener(Resume);
+            Ads = GetComponent<LetterRunAds>();
+            if (Ads == null) Ads = gameObject.AddComponent<LetterRunAds>();
+            Ads.Initialize(this);
+            Campaign = gameObject.AddComponent<CampaignRun>();
+            Campaign.Initialize(this);
             ShowMenu();
+            if (CampaignRun.LaunchFromLobby) { CampaignRun.LaunchFromLobby = false; BeginRound(); }
         }
 
         public void BeginRound()
         {
+            Campaign?.PrepareRound();
+            Ads?.ResetRound();
             finishDelay = 0;
             Bicycle?.ResetPass();
             Conveyor?.ResetCycle();
@@ -115,13 +125,15 @@ namespace LetterRun2D
             resultPanel.SetActive(false);
             pausePanel.SetActive(false);
             controlsPanel.SetActive(true);
-            Tutorial?.BeginIfNeeded();
+            if (Campaign == null) Tutorial?.BeginIfNeeded();
             if (!IsTraining) { Variation?.Apply(); Audio?.Play(AudioCue.Start); }
-            Notify($"능력 편지도 배달할 수 있어요. 총 {targetDeliveries}개를 배달하세요!", 4);
+            Campaign?.SetupStage();
+            Notify("편지는 E로 줍고 가까운 우체통에 닿으면 자동 배달합니다.", 5);
         }
 
         public void ShowMenu()
         {
+            Campaign?.OnMenu();
             finishDelay = 0;
             Bicycle?.ResetPass();
             Conveyor?.ResetCycle();
@@ -145,6 +157,7 @@ namespace LetterRun2D
 
         private void Update()
         {
+            if (DummyAds.Instance != null && DummyAds.Instance.IsShowing) return;
             if (State == RoundState.Playing && finishDelay > 0)
             {
                 finishDelay = Mathf.Max(0, finishDelay - Time.unscaledDeltaTime);
@@ -153,9 +166,11 @@ namespace LetterRun2D
             }
             if (!IsPlaying) return;
             if (IsTraining) { IsSlowing = Tutorial.PracticeSlow && !player.IsStunned && (holdButton.IsHeld || player.KeyboardSlowHeld); return; }
+            if (Campaign != null && Campaign.IsAdventure) { IsSlowing = false; return; }
             float dt = Time.unscaledDeltaTime;
             RemainingTime = Mathf.Max(0, RemainingTime - dt);
-            if (RemainingTime <= 0) { Finish(false); return; }
+            if (RemainingTime <= 0) { Finish(Campaign != null); return; }
+            if (Campaign != null) { IsSlowing = false; return; }
             bool wasSlowing = IsSlowing;
             bool held = !player.IsStunned && (holdButton.IsHeld || player.KeyboardSlowHeld);
             if (!held) exhausted = false;
@@ -188,14 +203,17 @@ namespace LetterRun2D
                 hintLabel.text = $"피격 방지 {player.GraceRemaining:0.0}초\n" + hintLabel.text;
         }
 
-        public void Deliver(Vector3 mailboxPosition)
+        public void Deliver(Vector3 mailboxPosition, int destination = -1)
         {
+            if (Campaign != null && Campaign.IsAdventure) return;
             if (!IsPlaying || player.IsStunned || player.Carried == 0) return;
             if (IsTraining && !Tutorial.CanDeliver) return;
             int amount = player.TakeAllLetters();
+            if (amount == 0) return;
             Feedback?.Delivered(amount, player.transform.position, mailboxPosition);
             if (IsTraining) { Tutorial.OnDelivered(); return; }
             Delivered += amount;
+            Campaign?.OnDelivery(amount);
             Notify($"편지 {amount}개를 배달했어요!");
             if (Delivered >= targetDeliveries)
             {
@@ -209,6 +227,7 @@ namespace LetterRun2D
             if (!IsPlaying || (IsTraining && !Tutorial.PracticeSlow)) return;
             if (player.ShieldRemaining > 0) { Feedback?.ShieldBlocked(); return; }
             if (player.GraceRemaining > 0 || Time.unscaledTime < nextHitTime) return;
+            Campaign?.OnHit();
             Audio?.Play(AudioCue.Hit);
             float penalty = IsTraining ? 0 : collisionPenalty;
             Feedback?.Hit(penalty,player.transform.position);
@@ -216,24 +235,41 @@ namespace LetterRun2D
             RemainingTime = Mathf.Max(0, RemainingTime - penalty);
             player.ApplyStun(stunDuration, Mathf.Max(recoveryDuration, hitCooldown - stunDuration));
             IsSlowing = false;
-            Notify($"충돌! 기절 · 남은 시간 {collisionPenalty:0.#}초 감소", stunDuration + recoveryDuration);
+            Notify(Campaign != null && Campaign.IsAdventure ? "부딪혔어요! 잠깐 쉬었다가 이동하세요." : $"충돌! 기절 · 남은 시간 {collisionPenalty:0.#}초 감소", stunDuration + recoveryDuration);
             if (RemainingTime <= 0) Finish(false);
         }
+
+        public void AddTime(float seconds) { if(IsPlaying) RemainingTime += Mathf.Max(0,seconds); }
 
         public void Notify(string message, float duration = 2)
         { hint = message; hintUntil = Time.unscaledTime + duration; }
 
         private void Finish(bool won)
         {
+            if (Campaign != null && Campaign.CompleteStage(won)) return;
             Audio?.Stop();
             Audio?.Play(won ? AudioCue.Win : AudioCue.Lose);
             State = RoundState.Result;
             ClearInput();
             controlsPanel.SetActive(false);
             resultPanel.SetActive(true);
-            ScoreSaver.Instance.Save(Delivered);
-            resultLabel.text = (won ? "배달 성공!" : "시간 종료!") +
-                $"\n\n배달한 편지  {Delivered}/{targetDeliveries}\n남은 시간  {Mathf.CeilToInt(RemainingTime)}초";
+            Ads.ShowResult(won);
+        }
+
+        public void FinishAdventure() { Finish(true); }
+        public void ContinueAdventure()
+        {
+            ClearInput();
+            State = RoundState.Playing;
+            controlsPanel.SetActive(true);
+        }
+
+        public void EnterUpgrade()
+        {
+            finishDelay = 0;
+            State = RoundState.Upgrade;
+            ClearInput();
+            controlsPanel.SetActive(false);
         }
 
         public void Pause()

@@ -18,8 +18,22 @@ namespace LetterRun2D
         public int Carried { get; private set; }
         public bool KeyboardSlowHeld => slowAction != null && slowAction.IsPressed();
         private Rigidbody2D body;
+        TownActionExtras extras;
         private InputAction moveAction, collectAction, slowAction;
         private Vector2 movement;
+        private Vector2 facing = Vector2.up, dashDirection;
+        private float dashTime;
+        public float DashCooldown { get; private set; }
+        private readonly int[] mailBag = new int[3];
+        public int MailCount(int destination) => destination >= 0 && destination < 3 ? mailBag[destination] : 0;
+        public void GrantShield(float seconds) { ShieldRemaining = seconds; }
+        public void Dash()
+        {
+            if (game == null || !game.IsPlaying || IsStunned || DashCooldown > 0) return;
+            dashDirection = movement.sqrMagnitude > .01f ? movement.normalized : facing;
+            dashTime = .18f; DashCooldown = 2.5f;
+            game.Audio?.Play(AudioCue.Speed);
+        }
         public float StunRemaining { get; private set; }
         public float SpeedRemaining { get; private set; }
         public float ShieldRemaining { get; private set; }
@@ -56,7 +70,10 @@ namespace LetterRun2D
         private void Update()
         {
             if (game == null || !game.IsPlaying) { StopMoving(); return; }
+            if(extras==null)extras=game.GetComponent<TownActionExtras>();
             float dt = Time.unscaledDeltaTime;
+            DashCooldown = Mathf.Max(0, DashCooldown - dt);
+            dashTime = Mathf.Max(0, dashTime - dt);
             bool hadSpeed = SpeedRemaining > 0, hadShield = ShieldRemaining > 0;
             StunRemaining = Mathf.Max(0, StunRemaining - dt);
             GraceRemaining = Mathf.Max(0, GraceRemaining - dt);
@@ -68,6 +85,8 @@ namespace LetterRun2D
             Vector2 keyboard = moveAction.ReadValue<Vector2>();
             Vector2 touch = stick != null ? stick.Value : Vector2.zero;
             movement = Vector2.ClampMagnitude(touch.sqrMagnitude > 0 ? touch : keyboard, 1);
+            if (movement.sqrMagnitude > .01f) facing = movement.normalized;
+            if (game.Campaign != null && slowAction.WasPressedThisFrame()) Dash();
             if (collectAction.WasPressedThisFrame()) Collect();
         }
         private void FixedUpdate()
@@ -75,15 +94,19 @@ namespace LetterRun2D
             if (body != null)
                 {
                     Vector2 velocity = movement * moveSpeed * (SpeedRemaining > 0 ? speedMultiplier : 1f);
+                    if (dashTime > 0) velocity = dashDirection * moveSpeed * 2.4f;
+                    velocity *= extras!=null?extras.GroundFactor:1f;
                     body.linearVelocity = game != null && game.IsPlaying && !IsStunned ? velocity : Vector2.zero;
                 }
         }
         public void Collect()
         {
             if (game == null || !game.IsPlaying || IsStunned || !game.CanCollect) return;
+            if (game.Campaign != null && game.Campaign.IsAdventure) { game.Campaign.TryInteract(); return; }
             if (Carried >= game.carryCapacity) { game.Feedback?.BagFull(); return; }
             LetterItem nearest = null;
-            float best = pickupRadius * pickupRadius;
+            float radius=extras!=null && extras.MagnetRemaining>0?2.2f:pickupRadius;
+            float best = radius * radius;
             foreach (var letter in game.letters)
             {
                 if (letter == null || !letter.gameObject.activeInHierarchy || letter.Collected) continue;
@@ -95,6 +118,8 @@ namespace LetterRun2D
             if (nearest.TryCollect())
             {
                 Carried++;
+                game.Campaign?.OnCollected(nearest);
+                mailBag[Mathf.Clamp(nearest.destination, 0, 2)]++;
                 game.Feedback?.Collected(nearest.kind, nearest.transform.position, transform);
                 game.Tutorial?.OnCollected();
                 if (Carried >= game.carryCapacity) game.Feedback?.BagFull(.65f);
@@ -108,7 +133,12 @@ namespace LetterRun2D
                 }
             }
         }
-        public int TakeAllLetters() { int count = Carried; Carried = 0; return count; }
+        public int TakeLetters(int destination)
+        {
+            if (destination < 0 || destination > 2) return 0;
+            int count = mailBag[destination]; mailBag[destination] = 0; Carried -= count; return count;
+        }
+        public int TakeAllLetters() { int count = Carried; Carried = 0; System.Array.Clear(mailBag, 0, 3); return count; }
         public void ApplyStun(float seconds, float recoverySeconds)
         {
             StunRemaining = Mathf.Max(0, seconds);
@@ -118,6 +148,8 @@ namespace LetterRun2D
         public void ResetPlayer()
         {
             Carried = 0;
+            System.Array.Clear(mailBag, 0, 3);
+            dashTime = 0; DashCooldown = 0; facing = Vector2.up;
             StunRemaining = SpeedRemaining = ShieldRemaining = GraceRemaining = 0;
             ReturnToSpawn();
         }
@@ -129,7 +161,7 @@ namespace LetterRun2D
             transform.position = body.position;
         }
         public void StopMoving()
-        { movement = Vector2.zero; if (body != null) body.linearVelocity = Vector2.zero; }
+        { dashTime = 0; movement = Vector2.zero; if (body != null) body.linearVelocity = Vector2.zero; }
         private void OnDrawGizmosSelected()
         { Gizmos.color = Color.yellow; Gizmos.DrawWireSphere(transform.position, pickupRadius); }
     }
