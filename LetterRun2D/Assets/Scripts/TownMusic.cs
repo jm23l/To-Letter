@@ -16,7 +16,8 @@ namespace LetterRun2D
             var parent=game.resumeButton.transform.parent;
             foreach(var t in parent.GetComponentsInChildren<Text>(true))if(t.text.Contains("잠깐 쉬어"))t.gameObject.SetActive(false);
             var button=PostalFrontEnd.Button(parent,"",-114,Toggle);((RectTransform)button.transform).sizeDelta=new Vector2(280,42);
-            label=button.GetComponentInChildren<Text>();label.rectTransform.sizeDelta=new Vector2(270,40);label.fontSize=17;RefreshLabel();
+            CourierControlsUI.Style(button,new Color32(116,103,83,255),17);
+            label=button.GetComponentInChildren<Text>();label.rectTransform.offsetMin=new Vector2(5,1);label.rectTransform.offsetMax=new Vector2(-5,-1);label.fontSize=17;RefreshLabel();
         }
         void Toggle(){muted=!muted;PlayerPrefs.SetInt("letterrun_music_off",muted?1:0);PlayerPrefs.Save();RefreshLabel();}
         void RefreshLabel(){label.text=muted?"배경음악: 꺼짐 · 켜기":"배경음악: 켜짐 · 끄기";}

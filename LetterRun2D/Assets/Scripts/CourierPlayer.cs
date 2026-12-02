@@ -118,9 +118,9 @@ namespace LetterRun2D
             if (nearest.TryCollect())
             {
                 Carried++;
-                game.Campaign?.OnCollected(nearest);
                 mailBag[Mathf.Clamp(nearest.destination, 0, 2)]++;
                 game.Feedback?.Collected(nearest.kind, nearest.transform.position, transform);
+                game.Campaign?.OnCollected(nearest);
                 game.Tutorial?.OnCollected();
                 if (Carried >= game.carryCapacity) game.Feedback?.BagFull(.65f);
                 if (nearest.kind == LetterKind.Speed)

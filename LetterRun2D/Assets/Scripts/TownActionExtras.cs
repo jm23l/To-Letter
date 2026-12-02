@@ -7,11 +7,11 @@ namespace LetterRun2D
         DeliveryGame game;
         public float MagnetRemaining { get; private set; }
         public float GroundFactor { get; private set; }=1;
-        readonly Vector2[] puddles={new Vector2(-7,-4.8f),new Vector2(7,6.8f),new Vector2(0,2)};
-        readonly Vector2[] items={new Vector2(-3,-9),new Vector2(5,1),new Vector2(-3,8),new Vector2(3,-6),new Vector2(-6,0),new Vector2(3,9)};
+        readonly Vector2[] puddles={new Vector2(-6.6f,-4.1f),new Vector2(4.85f,6.5f),new Vector2(-3.1f,-0.6f)};
+        readonly Vector2[] items={new Vector2(-1.5f,-7.6f),new Vector2(5.8f,0.4f),new Vector2(-3f,5.4f),new Vector2(2.5f,-5.9f),new Vector2(-5.8f,-1.5f),new Vector2(3f,6.8f)};
         GameObject[] pickups=new GameObject[6];
         Transform[] dogs=new Transform[2];
-        readonly Vector2[] dogCenters={new Vector2(-6,-10.8f),new Vector2(5,7)};
+        readonly Vector2[] dogCenters={new Vector2(3.9f,-6.8f),new Vector2(-3.8f,6.65f)};
         Mailbox[] boxes;
         float elapsed,autoPickup;
         int stamps;
@@ -21,13 +21,13 @@ namespace LetterRun2D
             foreach(var p in puddles)
             {
                 Draw("Puddle","circle",p,new Vector2(1.5f,.8f),new Color32(91,154,174,255),-12);
-                Label(transform,p+Vector2.up*.65f,"물웅덩이",Color.white);
+                Label(transform,p+Vector2.up*.65f,"웅덩이 · 감속",Color.white);
             }
             for(int i=0;i<items.Length;i++)
             {
                 bool magnet=i<3;
-                var r=Draw(magnet?"Letter magnet":"Time stamp","letter",items[i],Vector2.one*.9f,magnet?new Color32(196,139,255,255):new Color32(116,227,224,255),110);
-                pickups[i]=r.gameObject;Label(r.transform,Vector2.up*.65f,magnet?"자석 5초":"시간 +5초",Color.white,true);
+                var r=Draw(magnet?"Letter magnet":"Time stamp",magnet?"letter_magnet":"letter_clock",items[i],Vector2.one*.9f,Color.white,110);
+                pickups[i]=r.gameObject;Label(r.transform,Vector2.up*.65f,magnet?"자석 · 자동 줍기 5초":"우표 · 시간 +5초",Color.white,true);
             }
             for(int i=0;i<dogs.Length;i++)
             {
@@ -71,8 +71,8 @@ namespace LetterRun2D
             foreach(var p in puddles){Vector2 delta=player-p;if(delta.x*delta.x/(.9f*.9f)+delta.y*delta.y/(.55f*.55f)<1)GroundFactor=.55f;}
             for(int i=0;i<dogs.Length;i++)
             {
-                float phase=elapsed*1.4f+i;
-                dogs[i].position=dogCenters[i]+Vector2.right*(Mathf.Sin(phase)*1.5f);
+                float phase=elapsed*(i==0 ? .95f : 1.3f);
+                dogs[i].position=dogCenters[i]+Vector2.right*(Mathf.Sin(phase)*1.15f);
                 dogs[i].localScale=new Vector3(Mathf.Cos(phase)>=0?1:-1,1,1);
                 if(Vector2.Distance(player,dogs[i].position)<.55f)game.Hit();
             }

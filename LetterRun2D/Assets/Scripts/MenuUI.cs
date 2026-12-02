@@ -14,7 +14,12 @@ public class MenuUI : MonoBehaviour
 
     public TMP_Text uidText;
 
-    void Start() { uidText.text = AuthManager.Name; LetterRun2D.PostalFrontEnd.Menu(this); }
+    void Start()
+    {
+        if(string.IsNullOrEmpty(AuthManager.Uid) || string.IsNullOrEmpty(AuthManager.IdToken))
+        { SceneManager.LoadScene("Login"); return; }
+        uidText.text = AuthManager.Name; LetterRun2D.PostalFrontEnd.Menu(this);
+    }
 
     public void Logout() { AuthManager.Logout(); }       // 로그아웃 버튼
 }

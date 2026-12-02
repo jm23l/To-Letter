@@ -10,6 +10,9 @@ public class AuthManager : MonoBehaviour
     public TMP_Text statusText;                                    // Login 씬의 상태 글자
     public static string Uid = "", IdToken = "", Name = "";         // static: 씬이 바뀌어도 남음
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetSession(){Uid=IdToken=Name="";LetterRun2D.CampaignRun.LaunchFromLobby=false;}
+
     void Start() { LetterRun2D.PostalFrontEnd.Login(this); }
 
     public void GuestLogin() { statusText.text = "로그인 중..."; StartCoroutine(SignIn()); }   // 게스트 로그인 버튼
