@@ -6,10 +6,36 @@ namespace LetterRun2D
         public static void Build(DeliveryGame game)
         {
             // Remove only the old static arena. Characters, triggers and game/UI objects stay alive.
+            HideOriginalMap(game);
+            var layout = EditableVillage.InScene(game.gameObject.scene);
+            if (layout == null)
+            {
+                var root = new GameObject("Expanded village").transform;
+                root.SetParent(game.transform, false);
+                DrawVillage(root);
+            }
+            for(int i=0;i<game.obstacles.Length;i++)
+            {
+                float y=i==0?3.6f:-2.6f;var car=game.obstacles[i];car.startPoint=new Vector2(i==0?-7.25f:7.25f,y);car.endPoint=new Vector2(-car.startPoint.x,y);
+            }
+            Vector2[] stops={new Vector2(0,-7.8f),new Vector2(0,6.4f),new Vector2(4.8f,-.6f),new Vector2(-4.8f,-6.3f)};
+            var original=game.GetComponentInChildren<Mailbox>(true);
+            for(int i=0;i<stops.Length;i++)
+            {
+                var box=i==0?original:Object.Instantiate(original,game.transform);
+                box.name="District mailbox "+i;box.gameObject.SetActive(true);box.destination=-1;box.transform.position=layout != null && i < layout.mailboxes.Length && layout.mailboxes[i] != null ? layout.mailboxes[i].position : (Vector3)stops[i];
+            }
+            game.player.spawnPoint=new Vector2(0,-8.9f);game.Bicycle.laneHeights=new[]{-.6f,-6.3f,6.4f};
+            var camera=game.GetComponentInChildren<CameraFrame2D>();if(camera!=null){camera.mapWidth=9;camera.mapHeight=11.6f;camera.follow=game.player.transform;camera.worldHalfSize=new Vector2(8,10);}
+        }
+        public static void HideOriginalMap(DeliveryGame game)
+        {
             string[] names={"Grass","Paving","Paving tile","Road","Road dash","Crosswalk","Side fence","End fence","Tree","Post office","꽃집","공원 쉼터"};
             foreach(var sr in game.GetComponentsInChildren<SpriteRenderer>(true))
                 if(System.Array.IndexOf(names,sr.name)>=0)sr.gameObject.SetActive(false);
-            var root=new GameObject("Expanded village").transform;root.SetParent(game.transform,false);
+        }
+        public static void DrawVillage(Transform root)
+        {
             Draw(root,"Meadow","square",Vector2.zero,new Vector2(16,20),new Color32(94,145,106,255),-30);
             // Soft grass variation rather than a giant checkerboard.
             for(int x=-7;x<=7;x++)for(int y=-9;y<=9;y++)
@@ -40,19 +66,6 @@ namespace LetterRun2D
                 Draw(root,"Village tree","tree",p,Vector2.one*1.15f,Color.white,0);
             foreach(float x in new[]{-7.85f,7.85f})Wall(root,new Vector2(x,0),new Vector2(.2f,20));
             foreach(float y in new[]{-9.85f,9.85f})Wall(root,new Vector2(0,y),new Vector2(16,.2f));
-            for(int i=0;i<game.obstacles.Length;i++)
-            {
-                float y=i==0?3.6f:-2.6f;var car=game.obstacles[i];car.startPoint=new Vector2(i==0?-7.25f:7.25f,y);car.endPoint=new Vector2(-car.startPoint.x,y);
-            }
-            Vector2[] stops={new Vector2(0,-7.8f),new Vector2(0,6.4f),new Vector2(4.8f,-.6f),new Vector2(-4.8f,-6.3f)};
-            var original=game.GetComponentInChildren<Mailbox>(true);
-            for(int i=0;i<stops.Length;i++)
-            {
-                var box=i==0?original:Object.Instantiate(original,game.transform);
-                box.name="District mailbox "+i;box.gameObject.SetActive(true);box.destination=-1;box.transform.position=stops[i];
-            }
-            game.player.spawnPoint=new Vector2(0,-8.9f);game.Bicycle.laneHeights=new[]{-.6f,-6.3f,6.4f};
-            var camera=game.GetComponentInChildren<CameraFrame2D>();if(camera!=null){camera.mapWidth=9;camera.mapHeight=11.6f;camera.follow=game.player.transform;camera.worldHalfSize=new Vector2(8,10);}
         }
         static SpriteRenderer Draw(Transform parent,string name,string sprite,Vector2 pos,Vector2 scale,Color color,int order)
         {var obj=new GameObject(name);obj.transform.SetParent(parent,false);obj.transform.position=pos;obj.transform.localScale=scale;var sr=obj.AddComponent<SpriteRenderer>();sr.sprite=Resources.Load<Sprite>("Sprites/"+sprite);sr.color=color;sr.sortingOrder=order;return sr;}

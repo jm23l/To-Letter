@@ -27,9 +27,10 @@ namespace LetterRun2D
             var b=r.gameObject.AddComponent<Button>();b.targetGraphic=r.GetComponent<Image>();b.onClick.AddListener(action);
             var t=Label(r,title,0,20);t.rectTransform.sizeDelta=new Vector2(310,52);t.color=Paper;CourierControlsUI.Style(b,Teal,20);return b;
         }
-        static Button Find(string method)
+        static Button Find(string method, Component owner)
         {
             foreach(var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                if (b.gameObject.scene == owner.gameObject.scene)
                 for(int i=0;i<b.onClick.GetPersistentEventCount();i++)if(b.onClick.GetPersistentMethodName(i)==method)return b;
             return null;
         }
@@ -93,20 +94,18 @@ namespace LetterRun2D
         {t.transform.SetParent(card,false);t.gameObject.SetActive(true);var r=t.rectTransform;r.anchorMin=r.anchorMax=r.pivot=Vector2.one*.5f;r.anchoredPosition=new Vector2(0,y);r.sizeDelta=new Vector2(370,65);t.fontSize=20;t.color=Ink;t.alignment=TextAlignmentOptions.Center;t.textWrappingMode=TextWrappingModes.Normal;}
         public static void Login(AuthManager auth)
         {
-            var button=Find("GuestLogin");if(button==null)return;
+            if (auth.statusText.GetComponentInParent<PostalCardFit>(true) != null) return;
+            var button=Find("GuestLogin", auth);if(button==null)return;
             var card=Build(false);Style(button,card,"손님으로 등록하고 입장",-100);MoveText(auth.statusText,card,-177);auth.statusText.text="배달부님, 환영합니다.";
             Label(card,"손님 로그인으로 배달 기록을 이어갑니다.",-270,14);
         }
         public static void Menu(MenuUI menu)
         {
-            var start=Find("StartGame");var logout=Find("Logout");if(start==null||logout==null)return;
+            if (menu.uidText.GetComponentInParent<PostalCardFit>(true) != null) return;
+            var start=Find("StartGame", menu);var logout=Find("Logout", menu);if(start==null||logout==null)return;
             var card=Build(true);MoveText(menu.uidText,card,-59);Style(start,card,"배달 가방 챙기고 출발",-125);Style(logout,card,"로그아웃",-200);
             ((RectTransform)logout.transform).sizeDelta=new Vector2(180,42);logout.GetComponent<Image>().color=new Color32(117,103,82,255);
             Label(card,"연속 배달 콤보 · 속달 보너스 · 최고 점수 도전",-275,14);
         }
-    }
-    public sealed class PostalCardFit:MonoBehaviour
-    {
-        void LateUpdate(){var available=((RectTransform)transform.parent).rect.size;transform.localScale=Vector3.one*Mathf.Clamp(Mathf.Min((available.x-24)/420,(available.y-24)/670),.1f,1);}
     }
 }
