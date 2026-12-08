@@ -70,10 +70,11 @@ namespace LetterRun2D
                 {
                     direction=Random.value<.5f?1:-1;
                     laneY=laneHeights!=null && laneHeights.Length>0?laneHeights[Random.Range(0,laneHeights.Length)]:-.2f;
-                    var cam=Camera.main;float half=cam.orthographicSize*cam.aspect;
-                    body.position=new Vector2(cam.transform.position.x-direction*(half+1),laneY);
-                    transform.position=body.position;
-                    exitX=cam.transform.position.x+direction*(half+1);
+                    float edge = game.Campaign != null ? 7.25f : Camera.main.orthographicSize * Camera.main.aspect + 1;
+                    float center = game.Campaign != null ? 0 : Camera.main.transform.position.x;
+                    body.position = new Vector2(center - direction * edge, laneY);
+                    transform.position = body.position;
+                    exitX = center + direction * edge;
                     stage=1;remaining=Mathf.Max(.1f,warningDuration);
                     art.flipX=direction<0;game.Audio?.Play(AudioCue.BicycleBell);
                 }

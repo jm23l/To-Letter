@@ -61,8 +61,24 @@ namespace LetterRun2D
             departureText.text=stopPhase==1?"Ⅱ":arrow;
             departureText.color=stopPhase==1?new Color32(150,215,231,255):Color.Lerp(new Color32(255,187,65,255),new Color32(255,240,174,255),.5f+.5f*pulse);
         }
+        private bool trafficSuspended;
+        public void SetTrafficSuspended(bool suspended)
+        {
+            if (trafficSuspended == suspended) return;
+            trafficSuspended = suspended;
+            GetComponent<SpriteRenderer>().enabled = !suspended;
+            GetComponent<Collider2D>().enabled = !suspended;
+            if (suspended)
+            {
+                if (departureBadge != null) departureBadge.gameObject.SetActive(false);
+                if (warningPanel != null) warningPanel.gameObject.SetActive(false);
+            }
+            else ResetObstacle(districtMultiplier);
+        }
+
         private void LateUpdate()
         {
+            if (trafficSuspended) return;
             UpdateDepartureBadge();
             bool active=rushEnabled && game!=null && game.IsPlaying && !game.IsTraining && phase!=0;
             if(active && warningPanel==null)warningPanel=CreateBadge("Rush icon",out warningText);
@@ -116,7 +132,7 @@ namespace LetterRun2D
         }
         private void FixedUpdate()
         {
-            if (game == null || !game.IsPlaying)
+            if (trafficSuspended || game == null || !game.IsPlaying)
             { return; }
             if(game.IsTraining && (!game.Tutorial.PracticeSlow || !rushEnabled))return;
             float factor=game.IsTraining?(game.IsSlowing?game.slowFactor:1):game.ObstacleFactor;
@@ -154,7 +170,7 @@ namespace LetterRun2D
         private void OnTriggerEnter2D(Collider2D other) { Hit(other); }
         private void OnTriggerStay2D(Collider2D other) { Hit(other); }
         private void Hit(Collider2D other)
-        { if (stopAndGoEnabled && stopPhase!=0)return;
+        { if (trafficSuspended || (stopAndGoEnabled && stopPhase!=0))return;
             if (game != null && other.GetComponent<CourierPlayer>() != null) game.Hit(); }
         private void OnDrawGizmosSelected()
         { Gizmos.color = Color.red; Gizmos.DrawLine(startPoint, endPoint); }

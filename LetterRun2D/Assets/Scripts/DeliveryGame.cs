@@ -213,7 +213,7 @@ namespace LetterRun2D
             Feedback?.Delivered(amount, player.transform.position, mailboxPosition);
             if (IsTraining) { Tutorial.OnDelivered(); return; }
             Delivered += amount;
-            Campaign?.OnDelivery(amount);
+            Campaign?.OnDelivery(amount, mailboxPosition);
             Notify($"편지 {amount}개를 배달했어요!");
             if (Delivered >= targetDeliveries)
             {
@@ -246,6 +246,7 @@ namespace LetterRun2D
 
         private void Finish(bool won)
         {
+            if (Campaign != null) won = Delivered >= CampaignRun.DeliveryQuota;
             if (Campaign != null && Campaign.CompleteStage(won)) return;
             Audio?.Stop();
             Audio?.Play(won ? AudioCue.Win : AudioCue.Lose);

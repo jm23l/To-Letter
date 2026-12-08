@@ -37,7 +37,7 @@ namespace LetterRun2D.Editor
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var root=GameBootstrap.BuildScene();
             EditorSceneManager.SaveScene(scene,ScenePath);
-            EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
+            LoginEntrySetup.Apply();
             EditorSettings.defaultBehaviorMode=EditorBehaviorMode.Mode2D;
             PlayerSettings.productName="LETTER RUN 2D";
             PlayerSettings.defaultInterfaceOrientation=UIOrientation.Portrait;
