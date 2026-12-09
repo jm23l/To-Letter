@@ -18,7 +18,7 @@ public class MenuUI : MonoBehaviour
     {
         if(string.IsNullOrEmpty(AuthManager.Uid) || string.IsNullOrEmpty(AuthManager.IdToken))
         { SceneManager.LoadScene("Login"); return; }
-        uidText.text = AuthManager.Name; LetterRun2D.PostalFrontEnd.Menu(this);
+        uidText.text = AuthManager.Name;
     }
 
     public void Logout() { AuthManager.Logout(); }       // 로그아웃 버튼

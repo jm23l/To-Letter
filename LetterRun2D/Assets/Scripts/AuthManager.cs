@@ -13,7 +13,6 @@ public class AuthManager : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetSession(){Uid=IdToken=Name="";LetterRun2D.CampaignRun.LaunchFromLobby=false;}
 
-    void Start() { LetterRun2D.PostalFrontEnd.Login(this); }
 
     public void GuestLogin() { statusText.text = "로그인 중..."; StartCoroutine(SignIn()); }   // 게스트 로그인 버튼
     public static void Logout() { Uid = ""; IdToken = ""; Name = ""; SceneManager.LoadScene("Login"); }
