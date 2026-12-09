@@ -60,6 +60,8 @@ public class DummyIAP : MonoBehaviour
     public static int Coins { get; private set; }
     public static bool IsReady { get; private set; }
     public static Action OnChanged;
+    public static Action<string, bool> OnPendingFinished;
+    static readonly HashSet<string> outstanding = new HashSet<string>();
 
     public static void Init(string uid, string idToken, Action onReady)
     {
@@ -175,6 +177,7 @@ public class DummyIAP : MonoBehaviour
         result = new PurchaseResult { productId = id, state = PurchaseState.Failed };
         if (!IsReady) { result.message = "초기화 전"; Close(); return; }
         if (current == null) { result.message = "없는 상품"; Close(); return; }
+        if (outstanding.Contains(userId + "/" + id)) { result.message = "처리 중인 구매"; Close(); return; }
         if (current.type == ProductType.NonConsumable && IsOwned(id)) { result.state = PurchaseState.AlreadyOwned; result.message = "이미 보유"; Close(); return; }
         Pause(true); screen = Screen_.Confirm;                     // 결제 창을 띄움
     }
@@ -190,12 +193,12 @@ public class DummyIAP : MonoBehaviour
             if (testMode == TestMode.Pending)
             {
                 result.state = PurchaseState.Pending; result.message = "결제 대기";
-                StartCoroutine(CompleteLater(current, result.transactionId));
+                outstanding.Add(userId + "/" + current.id);
             }
             else
             {
                 Flag flag = new Flag();
-                yield return Fulfill(current, result.transactionId, flag);
+                yield return Fulfill(current, result.transactionId, userId, token, flag);
                 if (flag.ok) result.state = PurchaseState.Success;
                 else { result.state = PurchaseState.Failed; result.message = "서버 기록 실패"; }
             }
@@ -204,50 +207,54 @@ public class DummyIAP : MonoBehaviour
     }
 
     // 대기 결제: 결과를 돌려준 뒤 나중에 완료됨
-    IEnumerator CompleteLater(DummyProduct product, string transactionId)
+    IEnumerator CompleteLater(DummyProduct product, string transactionId, string buyer, string buyerToken)
     {
         yield return new WaitForSecondsRealtime(pendingSeconds);
         Flag flag = new Flag();
-        yield return Fulfill(product, transactionId, flag);
+        yield return Fulfill(product, transactionId, buyer, buyerToken, flag);
+        outstanding.Remove(buyer + "/" + product.id);
+        if (userId == buyer) OnPendingFinished?.Invoke(product.id, flag.ok);
         Debug.Log("DummyIAP: 대기하던 결제 " + product.id + (flag.ok ? " 완료" : " 실패"));
     }
 
-    // 구매를 서버에 기록하고 지급. 기록이 먼저, 지급이 나중
-    IEnumerator Fulfill(DummyProduct product, string transactionId, Flag flag)
+    IEnumerator Fulfill(DummyProduct product, string transactionId, string buyer, string buyerToken, Flag flag)
     {
-        string body = "{\"product\":\"" + product.id + "\",\"time\":{\".sv\":\"timestamp\"}}";
-        using (UnityWebRequest req = UnityWebRequest.Put(Url("purchases/" + userId + "/" + transactionId), body))
+        string record = "{\"product\":\"" + product.id + "\",\"time\":{\".sv\":\"timestamp\"}}";
+        string body = "{\"purchases/" + buyer + "/" + transactionId + "\":" + record;
+        if (product.coins > 0)
+            body += ",\"wallets/" + buyer + "/coins\":{\".sv\":{\"increment\":" + product.coins + "}}";
+        string url = dbUrl.TrimEnd('/') + "/.json?auth=" + buyerToken;
+        using (var req = UnityWebRequest.Put(url, body + "}"))
         {
-            yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                Debug.LogError("DummyIAP: 구매 기록 실패 (규칙에 purchases 가 있는지 확인) " + req.error);
-                flag.ok = false; yield break;
-            }
-        }
-        if (product.type == ProductType.NonConsumable) owned.Add(product.id);
-        flag.ok = true;
-        if (product.coins > 0) yield return SaveCoins(Coins + product.coins, flag);
-        Changed();
-    }
-
-    IEnumerator SaveCoins(int value, Flag flag)
-    {
-        using (UnityWebRequest req = UnityWebRequest.Put(Url("wallets/" + userId + "/coins"), value.ToString()))
-        {
+            req.method = "PATCH";
+            req.SetRequestHeader("Content-Type", "application/json");
             yield return req.SendWebRequest();
             flag.ok = req.result == UnityWebRequest.Result.Success;
-            if (flag.ok) Coins = value;
-            else Debug.LogError("DummyIAP: 코인 저장 실패 (규칙에 wallets 가 있는지 확인) " + req.error);
         }
+        if (!flag.ok || userId != buyer) yield break;
+        if (product.type == ProductType.NonConsumable) owned.Add(product.id);
+        Coins += product.coins;
+        Changed();
     }
 
     IEnumerator SpendRoutine(int amount, Action<bool> onDone)
     {
-        Flag flag = new Flag();
-        yield return SaveCoins(Coins - amount, flag);
-        if (flag.ok) Changed();
-        onDone(flag.ok);
+        string buyer = userId;
+        string url = Url("wallets/" + buyer + "/coins");
+        string body = "{\".sv\":{\"increment\":" + (-amount) + "}}";
+        using (var write = UnityWebRequest.Put(url, body))
+        {
+            write.SetRequestHeader("Content-Type", "application/json");
+            yield return write.SendWebRequest();
+            bool ok = write.result == UnityWebRequest.Result.Success && userId == buyer;
+            if (ok)
+            {
+                int balance;
+                Coins = int.TryParse(write.downloadHandler.text, out balance) ? balance : Coins - amount;
+                Changed();
+            }
+            onDone(ok);
+        }
     }
 
     void Close()
@@ -256,6 +263,7 @@ public class DummyIAP : MonoBehaviour
         screen = Screen_.None;
         Action<PurchaseResult> cb = callback; callback = null;
         Debug.Log("DummyIAP: 구매 " + result.productId + " → " + result.state + " " + result.transactionId + " " + result.message);
+        if (result.state == PurchaseState.Pending) StartCoroutine(CompleteLater(current, result.transactionId, userId, token));
         if (cb != null) cb(result);                                // 게임 쪽 함수를 부름
     }
 
@@ -285,6 +293,8 @@ public class DummyIAP : MonoBehaviour
         big.normal.textColor = new Color(0.1f, 0.16f, 0.24f);
         GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(unit * 0.8f) };
 
+        var font = Resources.Load<Font>("Fonts/CourierKorean");
+        small.font = big.font = button.font = font;
         GUI.Label(new Rect(card.x, card.y + unit * 0.6f, w, unit * 1.2f), "테스트 결제 (실제 결제 아님)", small);
         GUI.Label(new Rect(card.x, card.y + unit * 2.2f, w, unit * 1.6f), current.title, big);
         Rect line = new Rect(card.x, card.y + unit * 4.0f, w, unit * 1.6f);

@@ -1,0 +1,20 @@
+{
+  "wallets": {
+    "$uid": {
+      ".read": "auth != null && auth.uid == $uid",
+      "coins": {
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.isNumber() && newData.val() >= 0"
+      }
+    }
+  },
+  "purchases": {
+    "$uid": {
+      ".read": "auth != null && auth.uid == $uid",
+      "$transaction": {
+        ".write": "auth != null && auth.uid == $uid && !data.exists()",
+        ".validate": "newData.hasChildren(['product','time']) && (newData.child('product').val() == 'coin_100' || newData.child('product').val() == 'no_ads') && newData.child('time').isNumber()"
+      }
+    }
+  }
+}

@@ -1,40 +1,84 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 public class Shop : MonoBehaviour
 {
-    public TMP_Text coinText, statusText;                  // 가진 코인, 구매 결과 안내
-    public TMP_Text coinButtonText, noAdsButtonText;       // 두 버튼 안의 글자
+    public TMP_Text coinText, statusText, coinButtonText, noAdsButtonText;
     public Button coinButton, noAdsButton;
+    string pendingProduct;
+    bool waitingForConfirmation;
 
     void Start()
     {
-        SetButtons(false);                                 // 준비되기 전에는 누르지 못하게
-        DummyIAP.OnChanged = Refresh;                      // 코인이나 보유 상품이 바뀌면 화면 갱신
+        SetButtons(false);
+        if (string.IsNullOrEmpty(AuthManager.IdToken)) return;
+        DummyIAP.OnChanged += Refresh;
+        DummyIAP.OnPendingFinished += OnPendingFinished;
         DummyIAP.Init(AuthManager.Uid, AuthManager.IdToken, OnReady);
+        Invoke(nameof(ShowLoadHint), 8f);
     }
 
-    void OnDestroy() { DummyIAP.OnChanged = null; }        // 씬을 떠날 때 연결 해제
-    void OnReady() { SetButtons(true); Refresh(); }
-    void SetButtons(bool on) { coinButton.interactable = on; noAdsButton.interactable = on; }
+    void ShowLoadHint()
+    {
+        if (!DummyIAP.IsReady)
+            statusText.text = "상점 연결을 확인하세요. 로그인과 Firebase 규칙을 확인해 주세요.";
+    }
+
+    void OnDestroy() { DummyIAP.OnChanged -= Refresh; DummyIAP.OnPendingFinished -= OnPendingFinished; }
+
+    void OnPendingFinished(string id, bool success)
+    {
+        pendingProduct = null;
+        statusText.text = success ? "대기 결제 완료" : "대기 결제 실패 · 서버 기록 확인";
+        Refresh();
+    }
+
+    void OnReady()
+    {
+        if (this == null) return;
+        statusText.text = "결과 화면에서 30코인으로 점수 2배";
+        Refresh();
+    }
+
+    void SetButtons(bool available)
+    {
+        coinButton.interactable = noAdsButton.interactable = available;
+    }
 
     void Refresh()
     {
-        DummyProduct coin = DummyIAP.GetProduct("coin_100"), noAds = DummyIAP.GetProduct("no_ads");
-        coinText.text = "코인 " + DummyIAP.Coins;
-        coinButtonText.text = coin.title + "  " + coin.price;              // 이름과 가격은 모듈에서 받음
-        noAdsButtonText.text = DummyIAP.IsOwned("no_ads") ? "광고 제거  구매 완료" : noAds.title + "  " + noAds.price;
+        var coins = DummyIAP.GetProduct("coin_100");
+        var removal = DummyIAP.GetProduct("no_ads");
+        coinText.text = "보유 코인 " + DummyIAP.Coins;
+        coinButtonText.text = coins.title + " " + coins.price;
+        noAdsButtonText.text = DummyIAP.IsOwned(removal.id) ? "광고 제거 · 구매 완료" : removal.title + " " + removal.price;
+        SetButtons(DummyIAP.IsReady && !waitingForConfirmation && pendingProduct == null);
     }
-    public void BuyCoins() { DummyIAP.Buy("coin_100", OnResult); }         // 코인 버튼의 On Click
-    public void BuyNoAds() { DummyIAP.Buy("no_ads", OnResult); }           // 광고 제거 버튼의 On Click
 
+    public void BuyCoins() { Buy("coin_100"); }
+    public void BuyNoAds() { Buy("no_ads"); }
 
-    void OnResult(PurchaseResult result)                   // 결제가 끝나면 모듈이 부름
+    void Buy(string id)
     {
-        if (result.state == PurchaseState.Success) statusText.text = "구매 완료";
-        else if (result.state == PurchaseState.Pending) statusText.text = "결제 대기 중. 완료되면 코인이 들어옴";
-        else statusText.text = "구매 안 됨: " + result.message;            // 취소, 결제 실패, 이미 보유
-        Refresh();
+        if (!DummyIAP.IsReady || waitingForConfirmation || pendingProduct != null) return;
+        waitingForConfirmation = true;
+        SetButtons(false);
+        DummyIAP.Buy(id, result =>
+        {
+            if (this == null) return;
+            waitingForConfirmation = false;
+            switch (result.state)
+            {
+                case PurchaseState.Success: statusText.text = "구매 완료"; break;
+                case PurchaseState.Pending:
+                    pendingProduct = id;
+                    statusText.text = "결제 대기 중"; break;
+                case PurchaseState.Cancelled: statusText.text = "구매 취소"; break;
+                case PurchaseState.AlreadyOwned: statusText.text = "이미 보유한 상품"; break;
+                default: statusText.text = "구매 실패 · " + result.message; break;
+            }
+            Refresh();
+        });
     }
 }
